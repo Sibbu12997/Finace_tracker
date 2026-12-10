@@ -13,7 +13,7 @@ This document explains how to build **Shivam Ledger** from the exported source Z
     2. Restores `app/google-services.json` from repository secret `GOOGLE_SERVICES_JSON_BASE64` (or `GOOGLE_SERVICES_JSON`) if `app/google-services.json` is not committed in Git, and validates that `package_name` (`com.aistudio.shivamledger.kxmzpq`) and a Web OAuth client (`client_type == 3`, required for `default_web_client_id`) are present before compiling. Never add Firebase Admin/service-account credentials to GitHub secrets or the repo.
     3. Verifies Google Services resource generation for **both** Debug and Release builds, runs unit tests, builds `app-debug.apk`, and attaches `shivam-ledger-debug-apk`.
   - **Local Gradle Build**:
-    1. Unzip the exported project and open it in **Android Studio** (or use terminal with JDK 17+ and Android SDK configured).
+    1. Unzip the exported project and open it in **Android Studio** (or use terminal with JDK 21 and Android SDK configured).
     2. Connect your Android phone with **USB Debugging** enabled.
     3. Build and install:
        ```bash
