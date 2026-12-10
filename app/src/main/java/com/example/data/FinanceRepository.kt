@@ -1161,9 +1161,10 @@ class FinanceRepository(
         val members = workspace.memberUids.ifEmpty { listOf(uid) }
         val docId = dedupeKey.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
         try {
-            db.collection("workspaces").document(workspace.id)
+            val notifRef = db.collection("workspaces").document(workspace.id)
                 .collection("notifications").document(docId)
-                .set(
+            if (!notifRef.get().await().exists()) {
+                notifRef.set(
                     mapOf(
                         "workspaceId" to workspace.id,
                         "ownerUid" to workspace.ownerUid,
@@ -1178,6 +1179,7 @@ class FinanceRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+            }
 
             // Prepare emailQueue record only if opted in; actual delivery requires future trusted SMTP backend
             val profileSnap = db.collection("users").document(uid).get().await()

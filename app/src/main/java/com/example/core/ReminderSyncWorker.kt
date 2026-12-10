@@ -90,21 +90,24 @@ class ReminderSyncWorker(
                     val docId = dedupeKey.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
                     val title = "Upcoming EMI: ${loan.loanName}"
                     val msg = "${MoneyUtils.formatInr(loan.emiPaise)} due on ${MoneyUtils.formatDateDdMmmYyyy(loan.nextEmiDateEpochMs)}."
-                    wsRef.collection("notifications").document(docId).set(
-                        mapOf(
-                            "workspaceId" to wsId,
-                            "ownerUid" to ownerUid,
-                            "memberUids" to members,
-                            "type" to NotificationType.UPCOMING_EMI.name,
-                            "title" to title.take(120),
-                            "message" to msg.take(400),
-                            "read" to false,
-                            "actionRoute" to "loans",
-                            "dedupeKey" to dedupeKey.take(160),
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
+                    val notifRef = wsRef.collection("notifications").document(docId)
+                    if (!notifRef.get().await().exists()) {
+                        notifRef.set(
+                            mapOf(
+                                "workspaceId" to wsId,
+                                "ownerUid" to ownerUid,
+                                "memberUids" to members,
+                                "type" to NotificationType.UPCOMING_EMI.name,
+                                "title" to title.take(120),
+                                "message" to msg.take(400),
+                                "read" to false,
+                                "actionRoute" to "loans",
+                                "dedupeKey" to dedupeKey.take(160),
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
                     if (canQueueEmail) {
                         val eqId = "eq_$docId".take(120)
                         val eqRef = wsRef.collection("emailQueue").document(eqId)
@@ -152,21 +155,24 @@ class ReminderSyncWorker(
                     val title = if (isOverdue) "Overdue Bill: ${rule.title}" else "Upcoming Bill: ${rule.title}"
                     val msg = "${MoneyUtils.formatInr(rule.amountPaise)} due ${MoneyUtils.formatDateDdMmmYyyy(rule.nextDueEpochMs)}."
                     val nType = if (isOverdue) NotificationType.OVERDUE_PAYMENT else NotificationType.DUE_BILL
-                    wsRef.collection("notifications").document(docId).set(
-                        mapOf(
-                            "workspaceId" to wsId,
-                            "ownerUid" to ownerUid,
-                            "memberUids" to members,
-                            "type" to nType.name,
-                            "title" to title.take(120),
-                            "message" to msg.take(400),
-                            "read" to false,
-                            "actionRoute" to "recurring",
-                            "dedupeKey" to dedupeKey.take(160),
-                            "createdAt" to FieldValue.serverTimestamp(),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    ).await()
+                    val notifRef = wsRef.collection("notifications").document(docId)
+                    if (!notifRef.get().await().exists()) {
+                        notifRef.set(
+                            mapOf(
+                                "workspaceId" to wsId,
+                                "ownerUid" to ownerUid,
+                                "memberUids" to members,
+                                "type" to nType.name,
+                                "title" to title.take(120),
+                                "message" to msg.take(400),
+                                "read" to false,
+                                "actionRoute" to "recurring",
+                                "dedupeKey" to dedupeKey.take(160),
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
                     if (canQueueEmail) {
                         val eqId = "eq_$docId".take(120)
                         val eqRef = wsRef.collection("emailQueue").document(eqId)

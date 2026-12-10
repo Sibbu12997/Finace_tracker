@@ -36,11 +36,13 @@ class WorkspaceRepository(
     suspend fun ensureUserAndPersonalWorkspace(): Result<String> {
         val user = auth.currentUser ?: return Result.failure(IllegalStateException("Not signed in"))
         val uid = user.uid
-        val userPath = "users/$uid"
+        var currentPath = "users/$uid"
+        var currentOp = OperationType.GET
         return try {
             val userRef = db.collection("users").document(uid)
             val userSnap = userRef.get().await()
             if (!userSnap.exists()) {
+                currentOp = OperationType.CREATE
                 val displayName = user.displayName?.takeIf { it.isNotBlank() }?.take(80) ?: "Shivam"
                 val email = user.email.orEmpty().take(160)
                 userRef.set(
@@ -64,9 +66,12 @@ class WorkspaceRepository(
                 ).await()
             }
 
+            currentPath = "workspaces/$uid"
+            currentOp = OperationType.GET
             val wsRef = db.collection("workspaces").document(uid)
             val wsSnap = wsRef.get().await()
             if (!wsSnap.exists()) {
+                currentOp = OperationType.CREATE
                 val displayName = user.displayName?.takeIf { it.isNotBlank() }?.take(40) ?: "Personal"
                 wsRef.set(
                     mapOf(
@@ -87,7 +92,7 @@ class WorkspaceRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, userPath)
+            handleFirestoreError(e, currentOp, currentPath)
             Result.failure(e)
         }
     }

@@ -611,3 +611,119 @@ test("Email queue: allows PENDING_BACKEND enqueue for member; rejects forged SEN
       .set({ ...validQueueItem, dedupeKey: "bob_attempt" })
   );
 });
+
+test("First-time bootstrap: owner can check non-existent personal workspace, budget, and emailQueue doc before creation while cross-user checks fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = ts(-2000);
+
+  // Non-existent personal workspace check must succeed for Alice and fail for Bob
+  await assertSucceeds(aliceDb.collection("workspaces").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("workspaces").doc(ALICE_UID).get());
+
+  // Create Alice workspace, then verify non-existent budget and emailQueue existence checks succeed for Alice and fail for Bob
+  await assertSucceeds(
+    aliceDb.collection("workspaces").doc(ALICE_UID).set({
+      ownerUid: ALICE_UID,
+      name: "Shivam Personal Ledger",
+      currency: "INR",
+      timezone: "Asia/Kolkata",
+      autoApproveEnabled: true,
+      autoApproveThreshold: 95,
+      familySharingEnabled: false,
+      memberUids: [ALICE_UID],
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(
+    aliceDb
+      .collection("workspaces")
+      .doc(ALICE_UID)
+      .collection("budgets")
+      .doc("2026-12_OVERALL")
+      .get()
+  );
+  await assertSucceeds(
+    aliceDb
+      .collection("workspaces")
+      .doc(ALICE_UID)
+      .collection("emailQueue")
+      .doc("eq_nonexistent")
+      .get()
+  );
+  await assertFails(
+    bobDb
+      .collection("workspaces")
+      .doc(ALICE_UID)
+      .collection("budgets")
+      .doc("2026-12_OVERALL")
+      .get()
+  );
+});
+
+test("Exact ensureUserAndPersonalWorkspace bootstrap sequence succeeds and subsequent sign-in reads pass", async () => {
+  const shivamUid = "1Ide9XOpOfeaYNj8usxT5IhuB8o1";
+  const shivamDb = testEnv
+    .authenticatedContext(shivamUid, {
+      email: "sshivambaghel123@gmail.com",
+      email_verified: true,
+    })
+    .firestore();
+  const now = ts(-2000);
+
+  const userRef = shivamDb.collection("users").doc(shivamUid);
+  const userSnap = await assertSucceeds(userRef.get());
+  if (!userSnap.exists) {
+    await assertSucceeds(
+      userRef.set({
+        userId: shivamUid,
+        displayName: "Shivam",
+        email: "sshivambaghel123@gmail.com",
+        currency: "INR",
+        timezone: "Asia/Kolkata",
+        dateFormat: "DD MMM YYYY",
+        financialYearStartMonth: 4,
+        inAppNotificationsEnabled: true,
+        emailNotificationsEnabled: false,
+        quietHoursStart: 22,
+        quietHoursEnd: 7,
+        aiConsentGranted: false,
+        defaultWorkspaceId: shivamUid,
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+  }
+
+  const wsRef = shivamDb.collection("workspaces").doc(shivamUid);
+  const wsSnap = await assertSucceeds(wsRef.get());
+  if (!wsSnap.exists) {
+    await assertSucceeds(
+      wsRef.set({
+        ownerUid: shivamUid,
+        name: "Personal's Ledger",
+        currency: "INR",
+        timezone: "Asia/Kolkata",
+        autoApproveEnabled: true,
+        autoApproveThreshold: 95,
+        familySharingEnabled: false,
+        memberUids: [shivamUid],
+        createdAt: now,
+        updatedAt: now,
+      })
+    );
+  }
+
+  // Subsequent sign-in reads, existence checks, and list queries must also succeed
+  await assertSucceeds(userRef.get());
+  await assertSucceeds(wsRef.get());
+  await assertSucceeds(wsRef.collection("notifications").doc("emi_due_check").get());
+  await assertSucceeds(
+    shivamDb
+      .collection("workspaces")
+      .where("memberUids", "array-contains", shivamUid)
+      .get()
+  );
+});

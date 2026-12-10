@@ -465,8 +465,10 @@ service cloud.firestore {
     }
 
     match /workspaces/{workspaceId} {
-      allow get: if isSignedIn() && isValidId(workspaceId) &&
-        (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+      allow get: if isSignedIn() && isValidId(workspaceId) && (
+        (resource == null && workspaceId == request.auth.uid) ||
+        (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+      );
       allow list: if isSignedIn() &&
         (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
       allow create: if isSignedIn() && isValidId(workspaceId) &&
@@ -484,9 +486,12 @@ service cloud.firestore {
 
       match /members/{memberUid} {
         allow get: if isSignedIn() && isValidId(memberUid) && (
-          existing().ownerUid == request.auth.uid ||
-          request.auth.uid in existing().memberUids ||
-          (request.auth.token.email_verified == true && existing().invitedEmail == request.auth.token.email)
+          (resource == null && isWorkspaceOwner(workspaceId)) ||
+          (resource != null && (
+            existing().ownerUid == request.auth.uid ||
+            request.auth.uid in existing().memberUids ||
+            (request.auth.token.email_verified == true && existing().invitedEmail == request.auth.token.email)
+          ))
         );
         allow list: if isSignedIn() && (
           resource.data.ownerUid == request.auth.uid ||
@@ -524,8 +529,10 @@ service cloud.firestore {
       }
 
       match /accounts/{accountId} {
-        allow get: if isSignedIn() && isValidId(accountId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(accountId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(accountId) &&
@@ -543,8 +550,10 @@ service cloud.firestore {
       }
 
       match /categories/{categoryId} {
-        allow get: if isSignedIn() && isValidId(categoryId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(categoryId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(categoryId) &&
@@ -562,8 +571,10 @@ service cloud.firestore {
       }
 
       match /transactions/{transactionId} {
-        allow get: if isSignedIn() && isValidId(transactionId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(transactionId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(transactionId) &&
@@ -582,8 +593,10 @@ service cloud.firestore {
       }
 
       match /journalEntries/{entryId} {
-        allow get: if isSignedIn() && isValidId(entryId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(entryId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(entryId) &&
@@ -595,8 +608,10 @@ service cloud.firestore {
       }
 
       match /loans/{loanId} {
-        allow get: if isSignedIn() && isValidId(loanId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(loanId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(loanId) &&
@@ -614,8 +629,10 @@ service cloud.firestore {
       }
 
       match /loanInstallments/{installmentId} {
-        allow get: if isSignedIn() && isValidId(installmentId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(installmentId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(installmentId) &&
@@ -633,8 +650,10 @@ service cloud.firestore {
       }
 
       match /budgets/{budgetId} {
-        allow get: if isSignedIn() && isValidId(budgetId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(budgetId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(budgetId) &&
@@ -652,8 +671,10 @@ service cloud.firestore {
       }
 
       match /recurringRules/{ruleId} {
-        allow get: if isSignedIn() && isValidId(ruleId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(ruleId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(ruleId) &&
@@ -671,8 +692,10 @@ service cloud.firestore {
       }
 
       match /savingsGoals/{goalId} {
-        allow get: if isSignedIn() && isValidId(goalId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(goalId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(goalId) &&
@@ -690,8 +713,10 @@ service cloud.firestore {
       }
 
       match /statementImports/{importId} {
-        allow get: if isSignedIn() && isValidId(importId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids);
+        allow get: if isSignedIn() && isValidId(importId) && (
+          (resource == null && canAccessStatements(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.statementAllowedUids);
         allow create: if isSignedIn() && isValidId(importId) &&
@@ -708,8 +733,10 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(importId) && isWorkspaceOwner(workspaceId);
 
         match /rawRows/{rowId} {
-          allow get: if isSignedIn() && isValidId(rowId) &&
-            (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids);
+          allow get: if isSignedIn() && isValidId(rowId) && (
+            (resource == null && canAccessStatements(workspaceId)) ||
+            (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids))
+          );
           allow list: if isSignedIn() &&
             (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.statementAllowedUids);
           allow create: if isSignedIn() && isValidId(rowId) &&
@@ -722,8 +749,10 @@ service cloud.firestore {
         }
 
         match /reviewRows/{rowId} {
-          allow get: if isSignedIn() && isValidId(rowId) &&
-            (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids);
+          allow get: if isSignedIn() && isValidId(rowId) && (
+            (resource == null && canAccessStatements(workspaceId)) ||
+            (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids))
+          );
           allow list: if isSignedIn() &&
             (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.statementAllowedUids);
           allow create: if isSignedIn() && isValidId(rowId) &&
@@ -745,8 +774,10 @@ service cloud.firestore {
       }
 
       match /notifications/{notificationId} {
-        allow get: if isSignedIn() && isValidId(notificationId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(notificationId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(notificationId) &&
@@ -764,8 +795,10 @@ service cloud.firestore {
       }
 
       match /auditLogs/{logId} {
-        allow get: if isSignedIn() && isValidId(logId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(logId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(logId) &&
@@ -777,8 +810,10 @@ service cloud.firestore {
       }
 
       match /reconciliationRuns/{runId} {
-        allow get: if isSignedIn() && isValidId(runId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(runId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(runId) &&
@@ -789,8 +824,10 @@ service cloud.firestore {
       }
 
       match /emailQueue/{queueId} {
-        allow get: if isSignedIn() && isValidId(queueId) &&
-          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow get: if isSignedIn() && isValidId(queueId) && (
+          (resource == null && isActiveMember(workspaceId)) ||
+          (resource != null && (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids))
+        );
         allow list: if isSignedIn() &&
           (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
         allow create: if isSignedIn() && isValidId(queueId) &&
