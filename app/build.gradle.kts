@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Base64
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -76,6 +78,29 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("GOOGLE_SERVICES_JSON_BASE64")
+  ignoreList.add("GOOGLE_SERVICES_JSON")
+}
+
+// Allow local/CI builds to supply app/google-services.json via environment variable or .env
+run {
+  val gsFile = file("google-services.json")
+  if (!gsFile.exists() || gsFile.length() == 0L) {
+    val envProps = Properties()
+    val dotEnv = rootProject.file(".env")
+    if (dotEnv.exists()) {
+      dotEnv.inputStream().use { envProps.load(it) }
+    }
+    val b64 = (System.getenv("GOOGLE_SERVICES_JSON_BASE64")
+      ?: envProps.getProperty("GOOGLE_SERVICES_JSON_BASE64")).orEmpty().trim()
+    val raw = (System.getenv("GOOGLE_SERVICES_JSON")
+      ?: envProps.getProperty("GOOGLE_SERVICES_JSON")).orEmpty().trim()
+    if (b64.isNotEmpty()) {
+      gsFile.writeBytes(Base64.getMimeDecoder().decode(b64))
+    } else if (raw.isNotEmpty()) {
+      gsFile.writeText(raw)
+    }
+  }
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.ERROR }
