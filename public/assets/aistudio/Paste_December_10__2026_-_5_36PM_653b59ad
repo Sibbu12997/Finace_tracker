@@ -1,0 +1,1343 @@
+# PROJECT: PERSONAL FINANCE MANAGER
+## Complete Financial Tracking, Bank Statement Automation and Family Finance Application
+
+Build a production-quality, full-stack personal finance management application.
+
+This is a complete financial management system, not a basic expense tracker or a dashboard prototype.
+
+The application must manage my daily financial activities, salary, multiple bank accounts, cash, UPI, loans, EMIs, savings, monthly expenses, bank statement imports, family sharing and financial reports.
+
+My priority is accurate financial calculations, complete manual control, intelligent automation, secure data storage and exceptional UI/UX.
+
+# 1. CONFIRMED PROJECT CONFIGURATION
+
+Implement the application using these exact preferences.
+
+- Backend: Firebase.
+- Database: Cloud Firestore.
+- Authentication: Firebase Authentication.
+- File storage: Firebase Cloud Storage.
+- Backend processing: Cloud Functions and secure server-side services.
+- Accounts: Multiple bank accounts.
+- Statement formats: PDF, CSV and Excel.
+- Import approval: Automatically approve high-confidence transactions; send uncertain transactions for manual review.
+- Access: Personal use with optional family sharing.
+- Notifications: In-app and email reminders.
+- Currency: INR (₹).
+- Country: India.
+- Time zone: Asia/Kolkata.
+- Date format: DD MMM YYYY.
+- Financial year: April to March.
+- Default language: English.
+
+Do not use Supabase.
+Do not use Firebase as a secondary fallback: Firebase is the primary and mandatory backend.
+
+# 2. TECHNOLOGY ARCHITECTURE
+
+Frontend:
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Reusable component architecture.
+- Lucide icons.
+- Recharts for financial visualisations.
+- Responsive desktop and mobile layouts.
+
+Firebase backend:
+- Firebase Authentication.
+- Cloud Firestore.
+- Firebase Cloud Storage.
+- Cloud Functions for Firebase.
+- Cloud Scheduler for scheduled operations.
+- Firebase Security Rules.
+- Firebase App Check.
+
+Additional integrations:
+- Google Document AI or an equivalent reliable OCR/document parser when required.
+- Server-side PDF extraction.
+- CSV and XLSX parsing.
+- Firebase Trigger Email extension with a configured SMTP email delivery provider.
+- Optional Gemini API for transaction categorisation, only through secure server-side processing.
+
+Use Firestore as the single persistent source of truth.
+
+Do not use browser localStorage, IndexedDB, hardcoded JSON, fake API responses or browser memory as persistent financial storage.
+
+Temporary React state is allowed for UI interactions. Financial records, settings, imported transactions, account information and notifications must persist in Firebase.
+
+Use explicit memory-only Firestore client caching. Do not enable persistent browser caching of sensitive financial records.
+
+Never expose service account credentials, Admin SDK credentials or private API keys in frontend code.
+
+# 3. FIREBASE INITIALISATION
+
+Start by connecting a dedicated Firebase project.
+
+Create and configure:
+
+1. Firebase Authentication.
+2. Cloud Firestore.
+3. Firebase Storage.
+4. Cloud Functions.
+5. Firestore Security Rules.
+6. Storage Security Rules.
+7. App Check.
+8. Required environment configuration.
+9. Firebase Emulator configuration for testing.
+10. Scheduled functions and email infrastructure.
+
+Use Google AI Studio's Firebase integration where supported.
+
+Ask me to approve the Firebase project and permanent database location before provisioning.
+
+Prefer Mumbai (asia-south1) for Firestore, subject to the available project configuration.
+
+Check the actual supported deployment regions for Cloud Functions and other services. Document any region differences, particularly when processing financial documents.
+
+Do not weaken security rules to make the AI Studio preview work. If a privileged server function fails in preview because of missing IAM permissions, configure the correct permissions or test it using the Firebase Emulator Suite.
+
+# 4. USER AUTHENTICATION AND FAMILY ACCESS
+
+Create secure authentication.
+
+Support:
+- Google Sign-In.
+- Email and password.
+- Password recovery.
+- Email verification.
+- Secure logout.
+- Protected application routes.
+
+The application must support one personal financial workspace by default.
+
+### Optional family sharing
+
+Family access must be disabled by default.
+
+Allow me to invite family members by email when needed.
+
+Create the following roles:
+
+**Owner**
+- Full access.
+- Manage all accounts.
+- Manage family membership.
+- Change permissions.
+- View and edit all shared financial records.
+- Manage application settings.
+- Export financial information.
+- Remove members.
+- Close the workspace.
+
+**Admin**
+- Manage permitted accounts and financial records.
+- Add or edit transactions.
+- Manage approved modules.
+- Cannot remove or transfer ownership.
+
+**Editor**
+- Add and edit records within assigned permissions.
+
+**Viewer**
+- View only the records and reports explicitly shared with them.
+
+Support granular permissions for:
+- Bank accounts.
+- Transactions.
+- Cash.
+- Loans.
+- Budgets.
+- Savings.
+- Reports.
+- Statement documents.
+
+Family members must not automatically receive access to every financial record.
+
+Raw bank statements, sensitive account information and import records must remain owner-only unless explicitly shared.
+
+Create invitation expiry, email verification, permission management and access revocation.
+
+Record family member actions in an audit history.
+
+Never allow users to grant themselves higher privileges.
+
+# 5. MAIN APPLICATION NAVIGATION
+
+Create a fixed, collapsible sidebar with:
+
+1. Dashboard.
+2. Transactions.
+3. Income & Salary.
+4. Expenses.
+5. Bank Accounts.
+6. Cash Wallet.
+7. Loans & EMIs.
+8. Budgets.
+9. Recurring Payments.
+10. Bank Statement Import.
+11. Savings Goals.
+12. Reports & Analytics.
+13. Notifications.
+14. Family Access.
+15. Settings.
+
+Every page must be fully functional and connected to Firebase.
+
+# 6. DASHBOARD
+
+Create a premium financial dashboard.
+
+Display:
+
+- Total monthly income.
+- Total monthly expenses.
+- Net monthly cash flow.
+- Monthly savings.
+- Total bank balance.
+- Total cash balance.
+- Total outstanding debt.
+- Available credit card balance, where supported.
+- Remaining monthly budget.
+- Upcoming EMIs.
+- Upcoming bills.
+
+Charts:
+
+- Income vs expenses.
+- Daily expense trend.
+- Category-wise expense distribution.
+- Cash vs UPI vs card spending.
+- Monthly savings trend.
+- Bank account balance comparison.
+- Loan repayment progress.
+- Budget utilisation.
+
+Filters:
+- Current month.
+- Previous month.
+- Month selector.
+- Financial year.
+- Custom date range.
+- Account selector.
+
+Add quick-action buttons:
+- Add Expense.
+- Add Income.
+- Add Transfer.
+- Add Loan Payment.
+- Upload Statement.
+
+Show recent transactions and upcoming reminders.
+
+Clicking a KPI or chart should open the corresponding filtered detail page.
+
+Never populate the dashboard with fictitious financial information.
+
+For new users, provide professionally designed empty states.
+
+# 7. TRANSACTION MANAGEMENT
+
+Build a comprehensive daily transaction manager.
+
+Every transaction must support:
+
+- Transaction ID.
+- Transaction date.
+- Transaction time.
+- Amount in paise.
+- Transaction type.
+- Main category.
+- Subcategory.
+- Payment method.
+- Source account.
+- Destination account, where relevant.
+- Merchant.
+- Recipient.
+- Description.
+- Notes.
+- Tags.
+- Transaction source.
+- Reference number.
+- Attachment.
+- Import batch ID.
+- Creation timestamp.
+- Modification timestamp.
+
+Transaction types:
+
+- Expense.
+- Income.
+- Bank transfer.
+- Cash transfer.
+- Loan received.
+- Loan repayment.
+- Refund.
+- Savings allocation.
+- Credit card purchase.
+- Credit card settlement.
+- Adjustment.
+
+Payment methods:
+
+- Cash.
+- UPI.
+- Debit card.
+- Credit card.
+- Net banking.
+- Bank transfer.
+- Auto debit.
+- Cheque.
+- Other.
+
+UPI applications:
+
+- Google Pay.
+- PhonePe.
+- Paytm.
+- BHIM.
+- Other.
+
+Features:
+
+- Quick expense entry.
+- Quick income entry.
+- Search.
+- Filters.
+- Sorting.
+- Pagination.
+- Bulk categorisation.
+- Bulk approval.
+- Split transactions.
+- Edit and delete with proper confirmation.
+- Receipt attachments.
+- CSV and Excel exports.
+- Duplicate detection.
+- Transaction history.
+
+Make manual transaction entry extremely fast.
+
+Required fields should be limited to the information necessary for the transaction.
+
+Allow me to create my own transaction categories and remember my categorisation corrections.
+
+# 8. INCOME AND SALARY
+
+Build a dedicated salary and income module.
+
+Track:
+
+- Employer.
+- Monthly net salary.
+- Gross salary when available.
+- Basic salary.
+- Allowances.
+- Deductions.
+- Salary date.
+- Expected salary date.
+- Bonus.
+- Incentives.
+- Reimbursements.
+- Other income.
+
+Support:
+- Monthly salary history.
+- Salary credits from bank statements.
+- Manual salary recording.
+- Salary expectations.
+- Actual versus expected salary.
+- Annual income.
+- Monthly income trend.
+
+Do not duplicate salary credits when they are already present in bank statement imports.
+
+# 9. MULTIPLE BANK ACCOUNTS
+
+Support unlimited accounts subject to practical service limits.
+
+Account categories:
+
+- Savings account.
+- Current account.
+- Cash wallet.
+- Credit card.
+- Digital wallet.
+- Other.
+
+Each account must support:
+
+- Account name.
+- Bank name.
+- Account type.
+- Last four digits.
+- Opening balance.
+- Opening date.
+- Current balance.
+- Account status.
+- Associated transactions.
+- Statement history.
+- Reconciliation status.
+
+Never display full bank account numbers by default.
+
+Account balances must be calculated from approved ledger entries and reconciled against opening balances.
+
+Allow manual balance adjustments with an audit trail.
+
+# 10. CASH WALLET
+
+Build a separate cash management module.
+
+Track:
+
+- Opening cash.
+- ATM withdrawals.
+- Cash received.
+- Cash payments.
+- Cash transfers.
+- Cash adjustments.
+- Closing cash balance.
+
+Example:
+
+I withdraw ₹5,000 from my bank account.
+
+The application must:
+- Reduce the bank balance by ₹5,000.
+- Increase the cash wallet by ₹5,000.
+- Record a transfer, not an expense.
+
+If I subsequently spend ₹500 in cash:
+- Cash balance decreases by ₹500.
+- Expense increases by ₹500.
+
+Provide a daily cash reconciliation feature.
+
+# 11. LOAN AND EMI MANAGEMENT
+
+Create a complete loan management system.
+
+Support:
+
+- Personal loans.
+- Bank loans.
+- Family loans.
+- Friends' loans.
+- Borrowed money.
+- Money lent to others.
+- Interest-free loans.
+- Interest-bearing loans.
+
+Loan information:
+
+- Loan name.
+- Lender or borrower.
+- Principal amount.
+- Start date.
+- Interest rate.
+- Interest calculation type.
+- EMI amount.
+- EMI due date.
+- Loan tenure.
+- Outstanding principal.
+- Remaining installments.
+- Linked financial account.
+- Notes.
+- Attachments.
+
+Provide:
+- Loan dashboard.
+- Total outstanding loan amount.
+- Principal paid.
+- Interest paid.
+- Next EMI date.
+- Remaining installments.
+- Repayment percentage.
+- Loan closure details.
+
+Generate EMI schedules and amortisation calculations.
+
+Split every EMI into:
+1. Principal.
+2. Interest.
+3. Fees, if any.
+
+Principal must reduce the loan liability.
+
+Interest must be recorded as an expense.
+
+Support partial repayments, prepayments, rate changes and early closure.
+
+A loan disbursement must never be classified as salary or income.
+
+# 12. BUDGETS
+
+Allow monthly budgets.
+
+Predefined categories:
+
+- Rent.
+- Groceries.
+- Food.
+- Transportation.
+- Fuel.
+- Electricity.
+- Internet.
+- Mobile.
+- Shopping.
+- Family support.
+- Healthcare.
+- Travel.
+- Entertainment.
+- Subscriptions.
+- Education.
+- Other.
+
+Support:
+
+- Overall monthly budget.
+- Category-specific budget.
+- Custom spending limits.
+- Actual expenditure.
+- Remaining amount.
+- Percentage utilised.
+- Previous-month comparison.
+- Optional rollover.
+- Overspending notifications.
+
+Budgets must update automatically when financial transactions are posted, reversed or corrected.
+
+# 13. RECURRING PAYMENTS AND BILLS
+
+Create recurring payment management.
+
+Track:
+
+- Rent.
+- EMIs.
+- Electricity.
+- Water.
+- Internet.
+- Mobile.
+- Subscriptions.
+- Insurance.
+- Other regular payments.
+
+Fields:
+
+- Payment name.
+- Amount.
+- Frequency.
+- Next due date.
+- Start and end dates.
+- Category.
+- Payment method.
+- Linked account.
+- Active status.
+- Reminder preferences.
+
+Automatically create draft transactions when due.
+
+Do not mark a bill as paid just because a reminder was generated.
+
+Only mark it paid when payment is recorded or reliably reconciled.
+
+# 14. BANK STATEMENT UPLOAD AND AUTOMATION
+
+This is a core feature.
+
+Create a dedicated Bank Statement Import Centre.
+
+Support:
+- PDF.
+- CSV.
+- XLSX.
+- Multiple files.
+- Multiple banks.
+- Multiple financial accounts.
+
+Initially prepare configurable bank templates for common Indian banks, including SBI, HDFC, ICICI, Axis and others.
+
+Do not assume their statement layouts are identical.
+
+## Step 1: Upload
+
+Allow me to:
+
+- Choose an existing bank account.
+- Create a new bank account.
+- Select bank name.
+- Select statement period.
+- Upload one or more statements.
+- Upload password-protected PDFs.
+
+Never permanently store a statement password.
+
+Process protected documents through a secure server-side workflow. Never include passwords in logs.
+
+Validate document type, file size, integrity and allowed formats.
+
+## Step 2: Extraction
+
+Use the following processing priority:
+
+1. Extract embedded PDF text.
+2. Detect statement tables.
+3. Extract rows and columns.
+4. Parse CSV files.
+5. Parse XLSX worksheets.
+6. Use OCR for scanned or image-based PDFs.
+7. Use Google Document AI Bank Statement Parser as an optional extraction service when appropriate.
+
+Test extraction using representative Indian bank statements.
+
+Do not claim that every bank format is supported before actually testing it.
+
+Do not execute macros, embedded scripts or spreadsheet formulas.
+
+Do not transmit complete statements to Gemini or another external AI service by default. Obtain explicit user consent before optional AI-based document processing.
+
+## Step 3: Raw Data Preservation
+
+Create a private Firebase Storage bucket for original statements.
+
+Use structured Firestore records to store:
+
+- File reference.
+- Original file name.
+- Bank name.
+- Account ID.
+- Statement dates.
+- Import batch ID.
+- Upload date.
+- File format.
+- Extraction status.
+- Raw extracted transaction rows.
+- Page or row reference.
+- Processing errors.
+
+Preserve the original transaction narration and statement values.
+
+Raw data must never be silently modified or deleted during categorisation.
+
+## Step 4: Transaction Extraction
+
+Extract:
+
+- Transaction date.
+- Value date.
+- Narration.
+- Debit amount.
+- Credit amount.
+- Balance.
+- Reference number.
+- Merchant or beneficiary.
+- Bank account.
+
+Identify:
+
+- Salary.
+- UPI.
+- ATM withdrawal.
+- Bank transfer.
+- Debit card.
+- Credit card settlement.
+- Loan disbursement.
+- EMI.
+- Interest credit.
+- Bank charges.
+- Refunds.
+- Other transactions.
+
+Missing information must remain missing or be flagged. Never invent values.
+
+## Step 5: Automatic Categorisation
+
+Use merchant recognition, user-created rules, transaction history and optional AI assistance.
+
+For each record suggest:
+
+- Transaction type.
+- Category.
+- Subcategory.
+- Merchant.
+- Payment method.
+- Account.
+- Possible recurring payment.
+- Possible transfer.
+- Possible loan payment.
+- Extraction confidence.
+- Classification confidence.
+- Reason for classification.
+
+Prioritise:
+1. Explicit user-defined rules.
+2. Confirmed user corrections and known merchant mappings.
+3. Deterministic bank narration patterns.
+4. Optional AI suggestions.
+
+## Step 6: Automatic Approval Policy
+
+My selected preference is automatic approval for high-confidence matches.
+
+Set the initial auto-approval threshold to 95%.
+
+However, a confidence score alone must never be sufficient.
+
+Auto-approval is allowed only if:
+
+- The account is correctly identified.
+- Date, amount and debit/credit direction are valid.
+- Required fields have passed validation.
+- Extraction confidence is at least 95%.
+- Classification confidence is at least 95%, or a confirmed deterministic rule applies.
+- There is no duplicate match.
+- There is no unresolved statement balance discrepancy.
+- No ambiguous transaction relationship exists.
+
+Always send uncertain transactions to manual review.
+
+Always require manual review for ambiguous transfers, ATM transactions, loan/EMI classification, credit card settlements, split transactions and uncertain refunds, unless an explicitly approved user rule resolves the ambiguity.
+
+Never auto-post a potentially duplicated transaction.
+
+Allow the owner to:
+- Change the confidence threshold.
+- Disable auto-approval.
+- Review all transactions.
+- Reclassify transactions.
+- Revoke an erroneous posting through an auditable reversal.
+
+Record why every automatic approval occurred.
+
+## Step 7: Review Interface
+
+Build a dedicated review screen.
+
+Display:
+
+| Original statement | Proposed transaction |
+|---|---|
+| Original narration | Suggested merchant |
+| Original debit/credit | Transaction type |
+| Original date | Suggested category |
+| Original balance | Suggested payment method |
+| Original account | Assigned account |
+
+Provide:
+- Approve.
+- Reject.
+- Edit.
+- Exclude.
+- Split.
+- Mark as transfer.
+- Change category.
+- Change merchant.
+- Link to existing transaction.
+- Mark duplicate.
+
+Show automatic approvals in a separate audit section.
+
+## Step 8: Duplicate Detection
+
+Compare:
+- Account.
+- Transaction date.
+- Amount.
+- Direction.
+- Reference number.
+- Normalised narration.
+- Existing manual records.
+- Previously imported records.
+
+Handle overlapping statement periods.
+
+Use deterministic identifiers or idempotency keys for imports and posting.
+
+Do not rely on file names alone to detect duplicate files or transactions.
+
+## Step 9: Statement Reconciliation
+
+Reconcile:
+
+Opening balance + Credits - Debits = Closing balance.
+
+Compare the calculated closing balance with the statement closing balance.
+
+Identify:
+- Missing transactions.
+- Duplicate transactions.
+- Incorrect amounts.
+- Balance mismatches.
+- Unresolved extraction rows.
+
+Never change original statement data merely to force reconciliation.
+
+# 15. MANUAL TRANSACTION ENTRY
+
+Manual entry must remain fully supported.
+
+Allow me to create:
+- Cash expenses.
+- UPI payments.
+- Bank expenses.
+- Salary.
+- Other income.
+- Money received.
+- Money paid.
+- Bank transfers.
+- Cash withdrawals.
+- Savings transfers.
+- Loan repayments.
+- Refunds.
+- Adjustments.
+
+All manually entered transactions must use the same accounting engine as imported records.
+
+If a bank-imported transaction matches an existing manual entry, offer to link them.
+
+Do not duplicate an expense.
+
+Allow editing and corrections with proper audit history.
+
+# 16. REPORTS AND ANALYTICS
+
+Create a comprehensive reports centre.
+
+Reports:
+
+1. Monthly income.
+2. Monthly expenses.
+3. Annual income.
+4. Annual expenses.
+5. Category analysis.
+6. Cash versus UPI spending.
+7. Bank account transactions.
+8. Salary history.
+9. EMI repayment.
+10. Interest expenditure.
+11. Savings trends.
+12. Budget versus actual.
+13. Recurring expenses.
+14. Monthly cash flow.
+15. Net worth.
+16. Family-shared financial summary where authorised.
+
+Allow:
+- Monthly reporting.
+- Quarterly reporting.
+- Annual reporting.
+- Financial-year reporting.
+- Custom date range.
+- Previous-period comparisons.
+
+Support CSV, XLSX and PDF exports.
+
+All reports must be generated from official posted financial records, not sample data or cached dashboard values.
+
+# 17. SAVINGS AND FINANCIAL GOALS
+
+Allow goals such as:
+
+- Emergency fund.
+- Marriage expenses.
+- Home improvement.
+- Personal savings.
+- Travel.
+- Other goals.
+
+Track:
+
+- Target amount.
+- Current allocated amount.
+- Remaining amount.
+- Target date.
+- Contribution history.
+- Progress percentage.
+
+Distinguish savings allocation from spending.
+
+Transferring money into a personal savings account must not count as an expense.
+
+# 18. NOTIFICATIONS AND REMINDERS
+
+Build a complete notification system.
+
+### In-app notifications
+
+Store notifications in Firestore.
+
+Support:
+- Upcoming EMI.
+- Due bill.
+- Overdue payment.
+- Monthly budget warning.
+- Overspending.
+- Salary expected.
+- Salary received.
+- Statement import completed.
+- Statement import failed.
+- Transactions requiring review.
+- Family invitations.
+- Important account updates.
+
+Provide:
+- Notification centre.
+- Unread counter.
+- Read/unread status.
+- Notification history.
+- Notification preferences.
+
+### Email notifications
+
+Use Firebase Trigger Email extension connected to a properly configured SMTP provider.
+
+Do not pretend Firebase Authentication itself provides a complete reminder-email delivery system.
+
+Send configurable reminders for:
+- Upcoming EMI.
+- Rent.
+- Bills.
+- Subscriptions.
+- Overdue payments.
+- Monthly financial summary.
+- Statement-processing problems.
+
+Use scheduled Cloud Functions and Cloud Scheduler where required.
+
+Requirements:
+- Email verification.
+- User notification preferences.
+- Quiet hours.
+- Email templates.
+- Retry logic.
+- Delivery status.
+- Duplicate email prevention.
+- Unsubscribe or disable controls where appropriate.
+
+Only trusted server-side functions may create outgoing email documents. Never allow unrestricted client-side email sending.
+
+Keep email and in-app notification settings independently configurable.
+
+# 19. FINANCIAL ACCOUNTING ENGINE
+
+Implement a consistent double-entry ledger.
+
+Use integer paise for monetary amounts. Never use floating-point currency arithmetic.
+
+Store amount fields as validated integer `amountPaise` values. Format amounts as INR at the UI layer.
+
+Examples:
+
+₹100 = 10000 paise.
+₹1,000 = 100000 paise.
+
+Create balanced journal entries for all financial operations.
+
+Examples:
+
+**Salary received**
+- Debit bank account.
+- Credit salary income.
+
+**Expense paid through UPI**
+- Debit expense.
+- Credit bank account.
+
+**ATM withdrawal**
+- Debit cash wallet.
+- Credit bank account.
+
+**Loan received**
+- Debit bank account.
+- Credit loan liability.
+
+**EMI**
+- Debit principal liability.
+- Debit interest expense.
+- Credit bank account.
+
+**Credit card purchase**
+- Debit expense.
+- Credit credit card liability.
+
+**Credit card settlement**
+- Debit credit card liability.
+- Credit bank account.
+
+**Personal account transfer**
+- Debit destination account.
+- Credit source account.
+
+**Refund**
+- Debit receiving account.
+- Credit the associated expense or appropriate refund account.
+
+Do not count:
+- Loan disbursement as income.
+- Principal repayment as an ordinary expense.
+- ATM withdrawal as an expense.
+- Credit card bill settlement as a second expense.
+- Internal transfers as income or expense.
+- Savings transfers as expenses.
+
+Every posting must be balanced and traceable.
+
+Use Cloud Functions and Firestore atomic transactions or batched writes for sensitive posting operations.
+
+Implement idempotency to prevent repeated submissions.
+
+Journal records should be append-only after posting. Correct mistakes with identifiable reversals rather than silently altering historical totals.
+
+Provide a reconciliation mechanism to rebuild materialised balances from ledger records.
+
+# 20. FIRESTORE DATABASE ARCHITECTURE
+
+Design a proper Firestore document structure.
+
+Use a workspace-based data model to support personal ownership and optional family access.
+
+Suggested structure:
+
+users/{uid}
+- profile
+- settings
+- notificationPreferences
+
+workspaces/{workspaceId}
+- workspace settings
+- ownerUid
+- createdAt
+
+workspaces/{workspaceId}/members/{uid}
+- role
+- permissions
+- status
+- invitation details
+
+workspaces/{workspaceId}/accounts/{accountId}
+
+workspaces/{workspaceId}/categories/{categoryId}
+
+workspaces/{workspaceId}/transactions/{transactionId}
+
+workspaces/{workspaceId}/journalEntries/{entryId}
+
+workspaces/{workspaceId}/loans/{loanId}
+
+workspaces/{workspaceId}/loanInstallments/{installmentId}
+
+workspaces/{workspaceId}/budgets/{budgetId}
+
+workspaces/{workspaceId}/recurringRules/{ruleId}
+
+workspaces/{workspaceId}/savingsGoals/{goalId}
+
+workspaces/{workspaceId}/statementImports/{importId}
+
+workspaces/{workspaceId}/statementImports/{importId}/rawRows/{rowId}
+
+workspaces/{workspaceId}/statementImports/{importId}/reviewRows/{rowId}
+
+workspaces/{workspaceId}/notifications/{notificationId}
+
+workspaces/{workspaceId}/auditLogs/{logId}
+
+workspaces/{workspaceId}/reconciliationRuns/{runId}
+
+Create private storage paths for original statements and receipts.
+
+Use appropriate user, workspace, ownership and visibility metadata.
+
+Requirements:
+- Firestore document ID references.
+- Required fields.
+- Data validation.
+- Indexed search and filtering.
+- Server-side validation.
+- Referential integrity checks in backend functions.
+- Audit timestamps.
+- Import source tracking.
+- Idempotency identifiers.
+- Soft deletion where historical financial integrity requires it.
+
+Avoid large documents that approach Firestore document-size limits. Store transaction rows and journal entries as separate documents.
+
+Create appropriate Firestore composite indexes for common reporting queries.
+
+Do not assume Firestore behaves like a relational database with native foreign-key constraints. Enforce relationships and lifecycle operations through trusted backend functions.
+
+# 21. SECURITY REQUIREMENTS
+
+Financial security is mandatory.
+
+Implement:
+
+- Firebase Authentication.
+- Firestore Security Rules.
+- Cloud Storage Security Rules.
+- Firebase App Check.
+- Server-side role validation.
+- Secure secret management.
+- Private statement storage.
+- Protected routes.
+- File type and size validation.
+- User-specific data access.
+- Workspace-based authorisation.
+- Audit logging.
+- Secure email sending.
+
+Every database operation must check ownership and permissions.
+
+Test that one user cannot access another user's records.
+
+Cloud Functions using the Firebase Admin SDK must perform their own authentication and authorisation checks because Admin SDK operations bypass Firestore client Security Rules.
+
+Never expose raw statement files through public URLs.
+
+Use short-lived authenticated access or secure server-side file delivery.
+
+Never write financial document contents, account credentials or passwords into application logs.
+
+Do not transmit bank statements to an AI service without clear consent.
+
+# 22. UI/UX DESIGN
+
+The application must look like a professionally designed financial product, not a generic AI-generated admin dashboard.
+
+Visual direction:
+
+- Premium minimalist design.
+- Refined typography.
+- Excellent whitespace.
+- Consistent alignment.
+- Neutral background.
+- Restrained green accent.
+- Clear financial status colours.
+- Subtle shadows and borders.
+- Clean data tables.
+- Elegant visualisations.
+- Minimal decorative elements.
+- Consistent spacing and iconography.
+
+Use a carefully designed design system.
+
+Desktop:
+- Collapsible left navigation.
+- Consistent top header.
+- Main content layout.
+- Properly spaced KPI cards.
+- Data-rich tables.
+- Contextual action menus.
+- Clear filtering controls.
+
+Mobile:
+- Responsive navigation.
+- Quick transaction entry.
+- Easy statement upload.
+- Properly scaled KPI cards.
+- Readable transaction history.
+- Touch-friendly controls.
+- No horizontal overflow.
+
+Each page must have its own layout appropriate to its functionality.
+
+Avoid excessive rounded cards, giant headings, unnecessary gradients, random colours and excessive animations.
+
+Create proper:
+- Loading states.
+- Empty states.
+- Error states.
+- Success feedback.
+- Confirmation dialogs.
+- Responsive forms.
+- Search and filter experiences.
+
+Use reusable components and consistent styling.
+
+# 23. SETTINGS AND USER CONTROL
+
+Create a comprehensive settings page.
+
+Include:
+- Profile.
+- Currency.
+- Time zone.
+- Date preferences.
+- Accounts.
+- Payment methods.
+- Categories.
+- Import settings.
+- Approval confidence threshold.
+- Auto-approval on/off.
+- Family access.
+- User permissions.
+- Email settings.
+- In-app notifications.
+- Security.
+- Financial data export.
+- Account deletion.
+
+The user must have full control over financial records and automated decisions.
+
+Provide a complete financial transaction audit history.
+
+# 24. TESTING AND QUALITY ASSURANCE
+
+Use:
+
+- TypeScript.
+- ESLint.
+- Unit tests.
+- Integration tests.
+- Firebase Emulator Suite.
+- Firestore Rules tests.
+- Storage Rules tests.
+- Authentication tests.
+- End-to-end browser tests.
+
+Test all important financial situations:
+
+1. Multiple bank account creation.
+2. Cash expense.
+3. UPI expense.
+4. Salary credit.
+5. Bank-to-cash transfer.
+6. Loan disbursement.
+7. EMI principal and interest split.
+8. Credit card purchase.
+9. Credit card settlement.
+10. Internal bank transfer.
+11. Budget calculation.
+12. Statement PDF import.
+13. CSV import.
+14. Excel import.
+15. Duplicate detection.
+16. High-confidence auto-approval.
+17. Low-confidence manual review.
+18. Incorrect statement balance.
+19. Statement import failure.
+20. Manual transaction matching.
+21. Transaction splitting.
+22. Family member access.
+23. Family member permission revocation.
+24. Cross-user data access denial.
+25. Private bank statement access.
+26. Email reminder generation.
+27. Failed email delivery.
+28. Recurring payment generation.
+29. Concurrent transactions.
+30. Reversal and financial reconciliation.
+
+Test negative and edge cases.
+
+Never mark a test as successful unless it has actually run.
+
+# 25. IMPLEMENTATION PHASES
+
+Build the project in the following sequence.
+
+**Phase 1 – Foundation**
+- React architecture.
+- Design system.
+- Firebase connection.
+- Authentication.
+- Firestore.
+- Storage.
+- Security rules.
+- Workspace architecture.
+
+**Phase 2 – Financial Core**
+- Accounts.
+- Transactions.
+- Income.
+- Expenses.
+- Cash wallet.
+- UPI.
+- Accounting ledger.
+- Reconciliation.
+
+**Phase 3 – Personal Finance**
+- Loans.
+- EMIs.
+- Budgets.
+- Recurring payments.
+- Savings goals.
+
+**Phase 4 – Bank Automation**
+- PDF uploads.
+- CSV uploads.
+- Excel uploads.
+- Raw extraction.
+- OCR.
+- Categorisation.
+- Automatic approval.
+- Manual review.
+- Duplicate detection.
+- Statement reconciliation.
+
+**Phase 5 – Financial Intelligence**
+- Dashboard.
+- Reports.
+- Analytics.
+- Historical comparison.
+- Export tools.
+
+**Phase 6 – Family and Notifications**
+- Family invitations.
+- Roles and permissions.
+- In-app reminders.
+- Email reminders.
+- Notification preferences.
+
+**Phase 7 – Final Quality**
+- Security audit.
+- Data consistency checks.
+- Performance.
+- Responsive design.
+- Automated tests.
+- Bug fixes.
+
+Do not generate every page as an unconnected visual prototype.
+
+Implement real functionality incrementally.
+
+# 26. STRICT DEVELOPMENT RULES
+
+1. Never use sample transactions as real financial data.
+2. Never fake a Firebase success response.
+3. Never fall back to localStorage or IndexedDB.
+4. Never silently change the database architecture.
+5. Never expose financial records to unauthorised family members.
+6. Never post duplicate transactions.
+7. Never double-count credit card payments.
+8. Never count internal transfers as expenses or income.
+9. Never treat loan principal as normal spending.
+10. Never auto-approve ambiguous bank transactions.
+11. Never delete raw bank statement data during categorisation.
+12. Never remove an existing working feature while implementing another.
+13. Never claim that an untested feature is complete.
+14. Never suppress database or backend errors.
+15. Maintain a clear implementation and testing record.
+
+# 27. FIRST IMPLEMENTATION INSTRUCTION
+
+Begin with the complete application architecture.
+
+First, inspect the available Google AI Studio Build Mode environment.
+
+Set up the React application and enable Firebase integration.
+
+Ask me to connect or select my dedicated Firebase project and confirm its database location before provisioning.
+
+Then create the database architecture, authentication, security rules and Storage configuration.
+
+After that, start implementing the financial core.
+
+Do not spend the initial development effort on decorative dashboards before the database and accounting system are working.
+
+Show me what is implemented, what is pending, and which Firebase configurations require my action.
+
+The final application must be a secure, fully functional personal finance management product that I can use every day for managing my salary, expenses, multiple accounts, cash, UPI, loans, bank statements, family access and complete financial reporting.
+
+The accuracy of my financial records is the highest priority.

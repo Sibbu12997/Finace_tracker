@@ -1,0 +1,805 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Helper Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isMemberUidsList(list) {
+      return list is list && list.size() >= 1 && list.size() <= 20 && (list.size() == 0 || list[0] is string);
+    }
+
+    function isTagList(list) {
+      return list is list && list.size() <= 15 && (list.size() == 0 || list[0] is string);
+    }
+
+    function workspaceDoc(workspaceId) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data;
+    }
+
+    function memberDoc(workspaceId, uid) {
+      return get(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid)).data;
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        workspaceDoc(workspaceId).ownerUid == request.auth.uid;
+    }
+
+    function isActiveMember(workspaceId) {
+      return isSignedIn() && (
+        isWorkspaceOwner(workspaceId) || (
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+          memberDoc(workspaceId, request.auth.uid).status == 'ACTIVE'
+        )
+      );
+    }
+
+    function canEditWorkspaceRecords(workspaceId) {
+      return isSignedIn() && (
+        isWorkspaceOwner(workspaceId) || (
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+          memberDoc(workspaceId, request.auth.uid).status == 'ACTIVE' &&
+          memberDoc(workspaceId, request.auth.uid).role in ['OWNER', 'ADMIN', 'EDITOR'] &&
+          memberDoc(workspaceId, request.auth.uid).canEditTransactions == true
+        )
+      );
+    }
+
+    function canAdminWorkspace(workspaceId) {
+      return isSignedIn() && (
+        isWorkspaceOwner(workspaceId) || (
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+          memberDoc(workspaceId, request.auth.uid).status == 'ACTIVE' &&
+          memberDoc(workspaceId, request.auth.uid).role in ['OWNER', 'ADMIN']
+        )
+      );
+    }
+
+    function canAccessStatements(workspaceId) {
+      return isSignedIn() && (
+        isWorkspaceOwner(workspaceId) || (
+          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid)) &&
+          memberDoc(workspaceId, request.auth.uid).status == 'ACTIVE' &&
+          memberDoc(workspaceId, request.auth.uid).canViewStatements == true
+        )
+      );
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.displayName, 1, 80) &&
+        isBoundedString(data.email, 0, 160) &&
+        data.currency == 'INR' &&
+        isBoundedString(data.timezone, 1, 64) &&
+        isBoundedString(data.dateFormat, 1, 32) &&
+        data.financialYearStartMonth is int &&
+        data.financialYearStartMonth >= 1 && data.financialYearStartMonth <= 12 &&
+        data.inAppNotificationsEnabled is bool &&
+        data.emailNotificationsEnabled is bool &&
+        data.quietHoursStart is int && data.quietHoursStart >= 0 && data.quietHoursStart <= 23 &&
+        data.quietHoursEnd is int && data.quietHoursEnd >= 0 && data.quietHoursEnd <= 23 &&
+        data.aiConsentGranted is bool &&
+        isBoundedString(data.defaultWorkspaceId, 1, 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWorkspace(data) {
+      return isBoundedString(data.ownerUid, 1, 128) &&
+        isBoundedString(data.name, 1, 80) &&
+        data.currency == 'INR' &&
+        isBoundedString(data.timezone, 1, 64) &&
+        data.autoApproveEnabled is bool &&
+        data.autoApproveThreshold is int &&
+        data.autoApproveThreshold >= 50 && data.autoApproveThreshold <= 100 &&
+        data.familySharingEnabled is bool &&
+        isMemberUidsList(data.memberUids) &&
+        data.ownerUid in data.memberUids &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMember(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isBoundedString(data.userId, 1, 128) &&
+        isBoundedString(data.invitedEmail, 3, 160) &&
+        isBoundedString(data.displayName, 1, 80) &&
+        data.role in ['OWNER', 'ADMIN', 'EDITOR', 'VIEWER'] &&
+        data.status in ['ACTIVE', 'INVITED', 'REVOKED'] &&
+        data.canViewAccounts is bool &&
+        data.canEditTransactions is bool &&
+        data.canViewLoans is bool &&
+        data.canViewBudgets is bool &&
+        data.canViewSavings is bool &&
+        data.canViewReports is bool &&
+        data.canViewStatements is bool &&
+        data.expiresAtEpochMs is int && data.expiresAtEpochMs >= 0 &&
+        isMemberUidsList(data.memberUids) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAccount(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.accountName, 1, 80) &&
+        isBoundedString(data.bankName, 1, 80) &&
+        data.accountType in ['SAVINGS', 'CURRENT', 'CASH_WALLET', 'CREDIT_CARD', 'DIGITAL_WALLET', 'OTHER'] &&
+        isBoundedString(data.lastFourDigits, 0, 4) &&
+        data.openingBalancePaise is int &&
+        data.currentBalancePaise is int &&
+        data.creditLimitPaise is int && data.creditLimitPaise >= 0 &&
+        data.openingDateEpochMs is int && data.openingDateEpochMs >= 0 &&
+        data.status in ['ACTIVE', 'ARCHIVED', 'CLOSED'] &&
+        data.reconciledStatus in ['RECONCILED', 'PENDING', 'MISMATCH'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategoryRule(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.mainCategory, 1, 64) &&
+        isBoundedString(data.subcategory, 0, 64) &&
+        data.kind in ['EXPENSE', 'INCOME', 'TRANSFER'] &&
+        isBoundedString(data.merchantKeyword, 0, 80) &&
+        data.customCreated is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTransaction(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        data.transactionEpochMs is int && data.transactionEpochMs > 0 &&
+        isBoundedString(data.dateLabel, 1, 32) &&
+        isBoundedString(data.timeLabel, 1, 16) &&
+        isBoundedString(data.monthKey, 7, 7) &&
+        data.amountPaise is int && data.amountPaise > 0 &&
+        data.transactionType in ['EXPENSE', 'INCOME', 'BANK_TRANSFER', 'CASH_TRANSFER', 'LOAN_RECEIVED', 'LOAN_REPAYMENT', 'REFUND', 'SAVINGS_ALLOCATION', 'CREDIT_CARD_PURCHASE', 'CREDIT_CARD_SETTLEMENT', 'ADJUSTMENT'] &&
+        isBoundedString(data.mainCategory, 1, 64) &&
+        isBoundedString(data.subcategory, 0, 64) &&
+        data.paymentMethod in ['CASH', 'UPI', 'DEBIT_CARD', 'CREDIT_CARD', 'NET_BANKING', 'BANK_TRANSFER', 'AUTO_DEBIT', 'CHEQUE', 'OTHER'] &&
+        data.upiApp in ['NONE', 'GOOGLE_PAY', 'PHONEPE', 'PAYTM', 'BHIM', 'OTHER'] &&
+        isBoundedString(data.sourceAccountId, 1, 128) &&
+        isBoundedString(data.destinationAccountId, 0, 128) &&
+        isBoundedString(data.merchant, 0, 100) &&
+        isBoundedString(data.recipient, 0, 100) &&
+        isBoundedString(data.description, 0, 240) &&
+        isBoundedString(data.notes, 0, 500) &&
+        isTagList(data.tags) &&
+        data.transactionSource in ['MANUAL', 'STATEMENT_AUTO', 'STATEMENT_REVIEW', 'RECURRING_DRAFT', 'SYSTEM_REVERSAL'] &&
+        isBoundedString(data.referenceNumber, 0, 100) &&
+        isBoundedString(data.importBatchId, 0, 128) &&
+        isBoundedString(data.idempotencyKey, 1, 160) &&
+        data.status in ['POSTED', 'DRAFT', 'REVERSED'] &&
+        (!('reversedTransactionId' in data) || isBoundedString(data.reversedTransactionId, 0, 128)) &&
+        (!('linkedLoanId' in data) || isBoundedString(data.linkedLoanId, 0, 128)) &&
+        (!('linkedGoalId' in data) || isBoundedString(data.linkedGoalId, 0, 128)) &&
+        (!('principalPaise' in data) || (data.principalPaise is int && data.principalPaise >= 0)) &&
+        (!('interestPaise' in data) || (data.interestPaise is int && data.interestPaise >= 0)) &&
+        (!('feePaise' in data) || (data.feePaise is int && data.feePaise >= 0)) &&
+        (!('salaryBasicPaise' in data) || (data.salaryBasicPaise is int && data.salaryBasicPaise >= 0)) &&
+        (!('salaryAllowancesPaise' in data) || (data.salaryAllowancesPaise is int && data.salaryAllowancesPaise >= 0)) &&
+        (!('salaryDeductionsPaise' in data) || (data.salaryDeductionsPaise is int && data.salaryDeductionsPaise >= 0)) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidJournalEntry(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.transactionId, 1, 128) &&
+        isBoundedString(data.debitAccountCode, 1, 128) &&
+        isBoundedString(data.creditAccountCode, 1, 128) &&
+        data.amountPaise is int && data.amountPaise > 0 &&
+        isBoundedString(data.memo, 0, 200) &&
+        isBoundedString(data.reversalOfEntryId, 0, 128) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLoan(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.loanName, 1, 80) &&
+        isBoundedString(data.counterparty, 1, 80) &&
+        data.loanCategory in ['BANK_LOAN', 'PERSONAL_LOAN', 'FAMILY_LOAN', 'FRIEND_LOAN', 'MONEY_LENT'] &&
+        data.direction in ['BORROWED', 'LENT'] &&
+        data.principalPaise is int && data.principalPaise > 0 &&
+        data.outstandingPrincipalPaise is int && data.outstandingPrincipalPaise >= 0 &&
+        data.principalPaidPaise is int && data.principalPaidPaise >= 0 &&
+        data.interestPaidPaise is int && data.interestPaidPaise >= 0 &&
+        data.interestRateBps is int && data.interestRateBps >= 0 && data.interestRateBps <= 10000 &&
+        data.interestType in ['REDUCING_BALANCE', 'FLAT', 'INTEREST_FREE'] &&
+        data.emiPaise is int && data.emiPaise >= 0 &&
+        data.tenureMonths is int && data.tenureMonths >= 1 && data.tenureMonths <= 480 &&
+        data.remainingInstallments is int && data.remainingInstallments >= 0 &&
+        data.startDateEpochMs is int && data.startDateEpochMs > 0 &&
+        data.nextEmiDateEpochMs is int && data.nextEmiDateEpochMs >= 0 &&
+        isBoundedString(data.linkedAccountId, 1, 128) &&
+        isBoundedString(data.notes, 0, 300) &&
+        data.status in ['ACTIVE', 'CLOSED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLoanInstallment(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.loanId, 1, 128) &&
+        data.installmentNumber is int && data.installmentNumber >= 1 &&
+        data.dueDateEpochMs is int && data.dueDateEpochMs > 0 &&
+        data.principalPaise is int && data.principalPaise >= 0 &&
+        data.interestPaise is int && data.interestPaise >= 0 &&
+        data.feePaise is int && data.feePaise >= 0 &&
+        data.totalPaise is int && data.totalPaise > 0 &&
+        data.status in ['UPCOMING', 'PAID', 'PREPAID'] &&
+        isBoundedString(data.linkedTransactionId, 0, 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBudget(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.monthKey, 7, 7) &&
+        isBoundedString(data.category, 1, 64) &&
+        data.overall is bool &&
+        data.limitPaise is int && data.limitPaise > 0 &&
+        data.rolloverEnabled is bool &&
+        data.rolloverAmountPaise is int && data.rolloverAmountPaise >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRecurringRule(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.title, 1, 80) &&
+        data.amountPaise is int && data.amountPaise > 0 &&
+        data.frequency in ['MONTHLY', 'QUARTERLY', 'YEARLY', 'WEEKLY'] &&
+        data.nextDueEpochMs is int && data.nextDueEpochMs > 0 &&
+        data.startEpochMs is int && data.startEpochMs > 0 &&
+        data.endEpochMs is int && data.endEpochMs >= 0 &&
+        isBoundedString(data.category, 1, 64) &&
+        isBoundedString(data.paymentMethod, 1, 32) &&
+        isBoundedString(data.linkedAccountId, 1, 128) &&
+        data.active is bool &&
+        data.reminderDaysBefore is int && data.reminderDaysBefore >= 0 && data.reminderDaysBefore <= 30 &&
+        data.lastDraftEpochMs is int && data.lastDraftEpochMs >= 0 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavingsGoal(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.goalName, 1, 80) &&
+        data.goalType in ['EMERGENCY_FUND', 'MARRIAGE', 'HOME_IMPROVEMENT', 'PERSONAL_SAVINGS', 'TRAVEL', 'OTHER'] &&
+        data.targetPaise is int && data.targetPaise > 0 &&
+        data.allocatedPaise is int && data.allocatedPaise >= 0 &&
+        data.targetDateEpochMs is int && data.targetDateEpochMs >= 0 &&
+        isBoundedString(data.linkedAccountId, 0, 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStatementImport(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.statementAllowedUids) &&
+        isBoundedString(data.fileName, 1, 160) &&
+        isBoundedString(data.bankName, 1, 80) &&
+        isBoundedString(data.accountId, 1, 128) &&
+        data.fileFormat in ['PDF', 'CSV', 'XLSX'] &&
+        isBoundedString(data.periodLabel, 1, 64) &&
+        data.extractionStatus in ['COMPLETED', 'NEEDS_REVIEW', 'FAILED'] &&
+        data.openingBalancePaise is int &&
+        data.creditsTotalPaise is int &&
+        data.debitsTotalPaise is int &&
+        data.statementClosingPaise is int &&
+        data.calculatedClosingPaise is int &&
+        data.balanceMismatch is bool &&
+        data.autoApprovedCount is int && data.autoApprovedCount >= 0 &&
+        data.reviewRequiredCount is int && data.reviewRequiredCount >= 0 &&
+        data.duplicateCount is int && data.duplicateCount >= 0 &&
+        isBoundedString(data.errorSummary, 0, 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidRawRow(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.statementAllowedUids) &&
+        isBoundedString(data.importBatchId, 1, 128) &&
+        isBoundedString(data.rowRef, 1, 64) &&
+        isBoundedString(data.rawDate, 0, 40) &&
+        isBoundedString(data.valueDate, 0, 40) &&
+        isBoundedString(data.rawNarration, 0, 500) &&
+        data.debitPaise is int && data.debitPaise >= 0 &&
+        data.creditPaise is int && data.creditPaise >= 0 &&
+        data.balancePaise is int &&
+        isBoundedString(data.referenceNumber, 0, 120) &&
+        isBoundedString(data.parseError, 0, 240) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReviewRow(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.statementAllowedUids) &&
+        isBoundedString(data.importBatchId, 1, 128) &&
+        isBoundedString(data.rawRowId, 1, 128) &&
+        isBoundedString(data.rawDate, 0, 40) &&
+        isBoundedString(data.rawNarration, 0, 500) &&
+        data.amountPaise is int && data.amountPaise > 0 &&
+        data.direction in ['DEBIT', 'CREDIT'] &&
+        data.statementBalancePaise is int &&
+        isBoundedString(data.referenceNumber, 0, 120) &&
+        isBoundedString(data.suggestedMerchant, 0, 100) &&
+        isBoundedString(data.suggestedType, 1, 32) &&
+        isBoundedString(data.suggestedCategory, 1, 64) &&
+        isBoundedString(data.suggestedSubcategory, 0, 64) &&
+        isBoundedString(data.suggestedPaymentMethod, 1, 32) &&
+        isBoundedString(data.assignedAccountId, 1, 128) &&
+        isBoundedString(data.destinationAccountId, 0, 128) &&
+        data.extractionConfidence is int && data.extractionConfidence >= 0 && data.extractionConfidence <= 100 &&
+        data.classificationConfidence is int && data.classificationConfidence >= 0 && data.classificationConfidence <= 100 &&
+        isBoundedString(data.classificationReason, 0, 240) &&
+        isBoundedString(data.duplicateCandidateId, 0, 128) &&
+        data.reviewStatus in ['AUTO_APPROVED', 'NEEDS_REVIEW', 'APPROVED', 'REJECTED', 'EXCLUDED', 'DUPLICATE', 'LINKED'] &&
+        isBoundedString(data.postedTransactionId, 0, 128) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        data.type in ['UPCOMING_EMI', 'DUE_BILL', 'OVERDUE_PAYMENT', 'BUDGET_WARNING', 'OVERSPENDING', 'SALARY_EXPECTED', 'SALARY_RECEIVED', 'IMPORT_COMPLETED', 'IMPORT_FAILED', 'REVIEW_REQUIRED', 'FAMILY_INVITE', 'ACCOUNT_UPDATE'] &&
+        isBoundedString(data.title, 1, 120) &&
+        isBoundedString(data.message, 1, 400) &&
+        data.read is bool &&
+        isBoundedString(data.actionRoute, 1, 80) &&
+        isBoundedString(data.dedupeKey, 1, 160) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.actorUid, 1, 128) &&
+        isBoundedString(data.action, 1, 64) &&
+        isBoundedString(data.targetType, 1, 64) &&
+        isBoundedString(data.targetId, 1, 128) &&
+        isBoundedString(data.summary, 1, 400) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReconciliationRun(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        data.checkedAccounts is int && data.checkedAccounts >= 0 &&
+        data.mismatchesFound is int && data.mismatchesFound >= 0 &&
+        data.repairedAccounts is int && data.repairedAccounts >= 0 &&
+        isBoundedString(data.summary, 1, 400) &&
+        isValidTimestamp(data.createdAt);
+    }
+
+    function isValidEmailQueueItem(data) {
+      return isBoundedString(data.workspaceId, 1, 128) &&
+        isBoundedString(data.ownerUid, 1, 128) &&
+        isMemberUidsList(data.memberUids) &&
+        isBoundedString(data.recipientEmail, 3, 160) &&
+        data.notificationType in ['UPCOMING_EMI', 'DUE_BILL', 'OVERDUE_PAYMENT', 'BUDGET_WARNING', 'OVERSPENDING', 'SALARY_EXPECTED', 'SALARY_RECEIVED', 'IMPORT_COMPLETED', 'IMPORT_FAILED', 'REVIEW_REQUIRED', 'FAMILY_INVITE', 'ACCOUNT_UPDATE'] &&
+        isBoundedString(data.subject, 1, 160) &&
+        isBoundedString(data.body, 1, 1000) &&
+        data.status == 'PENDING_BACKEND' &&
+        isBoundedString(data.dedupeKey, 1, 160) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(userId) &&
+        request.auth.uid == userId &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['userId', 'displayName', 'email', 'currency', 'timezone', 'dateFormat', 'financialYearStartMonth', 'inAppNotificationsEnabled', 'emailNotificationsEnabled', 'quietHoursStart', 'quietHoursEnd', 'aiConsentGranted', 'defaultWorkspaceId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'email', 'currency', 'timezone', 'dateFormat', 'financialYearStartMonth', 'inAppNotificationsEnabled', 'emailNotificationsEnabled', 'quietHoursStart', 'quietHoursEnd', 'aiConsentGranted', 'defaultWorkspaceId', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming());
+      allow update: if isSignedIn() && isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'currency', 'timezone', 'dateFormat', 'financialYearStartMonth', 'inAppNotificationsEnabled', 'emailNotificationsEnabled', 'quietHoursStart', 'quietHoursEnd', 'aiConsentGranted', 'defaultWorkspaceId', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isSignedIn() && isValidId(workspaceId) &&
+        (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+      allow list: if isSignedIn() &&
+        (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+      allow create: if isSignedIn() && isValidId(workspaceId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().keys().hasAll(['ownerUid', 'name', 'currency', 'timezone', 'autoApproveEnabled', 'autoApproveThreshold', 'familySharingEnabled', 'memberUids', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerUid', 'name', 'currency', 'timezone', 'autoApproveEnabled', 'autoApproveThreshold', 'familySharingEnabled', 'memberUids', 'createdAt', 'updatedAt']) &&
+        isValidWorkspace(incoming());
+      allow update: if isSignedIn() && isValidId(workspaceId) &&
+        isValidWorkspace(incoming()) &&
+        existing().ownerUid == request.auth.uid &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'currency', 'timezone', 'autoApproveEnabled', 'autoApproveThreshold', 'familySharingEnabled', 'memberUids', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(workspaceId) && existing().ownerUid == request.auth.uid;
+
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(memberUid) && (
+          existing().ownerUid == request.auth.uid ||
+          request.auth.uid in existing().memberUids ||
+          (request.auth.token.email_verified == true && existing().invitedEmail == request.auth.token.email)
+        );
+        allow list: if isSignedIn() && (
+          resource.data.ownerUid == request.auth.uid ||
+          request.auth.uid in resource.data.memberUids ||
+          (request.auth.token.email_verified == true && resource.data.invitedEmail == request.auth.token.email)
+        );
+        allow create: if isSignedIn() && isValidId(memberUid) &&
+          isValidMember(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          isWorkspaceOwner(workspaceId) &&
+          incoming().ownerUid == request.auth.uid;
+        allow update: if isSignedIn() && isValidId(memberUid) &&
+          isValidMember(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt && (
+            (isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'status', 'canViewAccounts', 'canEditTransactions', 'canViewLoans', 'canViewBudgets', 'canViewSavings', 'canViewReports', 'canViewStatements', 'expiresAtEpochMs', 'memberUids', 'updatedAt'])) ||
+            (request.auth.token.email_verified == true &&
+              existing().invitedEmail == request.auth.token.email &&
+              existing().status == 'INVITED' &&
+              incoming().status == 'ACTIVE' &&
+              incoming().userId == request.auth.uid &&
+              incoming().role == existing().role &&
+              incoming().canViewAccounts == existing().canViewAccounts &&
+              incoming().canEditTransactions == existing().canEditTransactions &&
+              incoming().canViewLoans == existing().canViewLoans &&
+              incoming().canViewBudgets == existing().canViewBudgets &&
+              incoming().canViewSavings == existing().canViewSavings &&
+              incoming().canViewReports == existing().canViewReports &&
+              incoming().canViewStatements == existing().canViewStatements &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['userId', 'status', 'memberUids', 'updatedAt']))
+          );
+        allow delete: if isSignedIn() && isValidId(memberUid) && isWorkspaceOwner(workspaceId) && memberUid != request.auth.uid;
+      }
+
+      match /accounts/{accountId} {
+        allow get: if isSignedIn() && isValidId(accountId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(accountId) &&
+          isValidAccount(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canAdminWorkspace(workspaceId);
+        allow update: if isSignedIn() && isValidId(accountId) &&
+          isValidAccount(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['accountName', 'bankName', 'accountType', 'lastFourDigits', 'openingBalancePaise', 'currentBalancePaise', 'creditLimitPaise', 'openingDateEpochMs', 'status', 'reconciledStatus', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(accountId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /categories/{categoryId} {
+        allow get: if isSignedIn() && isValidId(categoryId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(categoryId) &&
+          isValidCategoryRule(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update: if isSignedIn() && isValidId(categoryId) &&
+          isValidCategoryRule(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['mainCategory', 'subcategory', 'kind', 'merchantKeyword', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(categoryId) && canAdminWorkspace(workspaceId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isSignedIn() && isValidId(transactionId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(transactionId) &&
+          isValidTransaction(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update: if isSignedIn() && isValidId(transactionId) &&
+          isValidTransaction(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          existing().status != 'REVERSED' &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['transactionEpochMs', 'dateLabel', 'timeLabel', 'monthKey', 'amountPaise', 'transactionType', 'mainCategory', 'subcategory', 'paymentMethod', 'upiApp', 'sourceAccountId', 'destinationAccountId', 'merchant', 'recipient', 'description', 'notes', 'tags', 'transactionSource', 'referenceNumber', 'status', 'reversedTransactionId', 'linkedLoanId', 'linkedGoalId', 'principalPaise', 'interestPaise', 'feePaise', 'salaryBasicPaise', 'salaryAllowancesPaise', 'salaryDeductionsPaise', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(transactionId) && isWorkspaceOwner(workspaceId) && existing().status == 'DRAFT';
+      }
+
+      match /journalEntries/{entryId} {
+        allow get: if isSignedIn() && isValidId(entryId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(entryId) &&
+          isValidJournalEntry(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        // Append-only ledger: corrections must use reversal entries
+        allow update, delete: if false;
+      }
+
+      match /loans/{loanId} {
+        allow get: if isSignedIn() && isValidId(loanId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(loanId) &&
+          isValidLoan(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update: if isSignedIn() && isValidId(loanId) &&
+          isValidLoan(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['loanName', 'counterparty', 'outstandingPrincipalPaise', 'principalPaidPaise', 'interestPaidPaise', 'interestRateBps', 'emiPaise', 'remainingInstallments', 'nextEmiDateEpochMs', 'linkedAccountId', 'notes', 'status', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(loanId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /loanInstallments/{installmentId} {
+        allow get: if isSignedIn() && isValidId(installmentId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(installmentId) &&
+          isValidLoanInstallment(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update: if isSignedIn() && isValidId(installmentId) &&
+          isValidLoanInstallment(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['principalPaise', 'interestPaise', 'feePaise', 'totalPaise', 'status', 'linkedTransactionId', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(installmentId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /budgets/{budgetId} {
+        allow get: if isSignedIn() && isValidId(budgetId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(budgetId) &&
+          isValidBudget(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update: if isSignedIn() && isValidId(budgetId) &&
+          isValidBudget(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['limitPaise', 'rolloverEnabled', 'rolloverAmountPaise', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(budgetId) && canAdminWorkspace(workspaceId);
+      }
+
+      match /recurringRules/{ruleId} {
+        allow get: if isSignedIn() && isValidId(ruleId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(ruleId) &&
+          isValidRecurringRule(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update: if isSignedIn() && isValidId(ruleId) &&
+          isValidRecurringRule(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'amountPaise', 'frequency', 'nextDueEpochMs', 'endEpochMs', 'category', 'paymentMethod', 'linkedAccountId', 'active', 'reminderDaysBefore', 'lastDraftEpochMs', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(ruleId) && canAdminWorkspace(workspaceId);
+      }
+
+      match /savingsGoals/{goalId} {
+        allow get: if isSignedIn() && isValidId(goalId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(goalId) &&
+          isValidSavingsGoal(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update: if isSignedIn() && isValidId(goalId) &&
+          isValidSavingsGoal(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canEditWorkspaceRecords(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['goalName', 'goalType', 'targetPaise', 'allocatedPaise', 'targetDateEpochMs', 'linkedAccountId', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(goalId) && canAdminWorkspace(workspaceId);
+      }
+
+      match /statementImports/{importId} {
+        allow get: if isSignedIn() && isValidId(importId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.statementAllowedUids);
+        allow create: if isSignedIn() && isValidId(importId) &&
+          isValidStatementImport(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canAccessStatements(workspaceId);
+        allow update: if isSignedIn() && isValidId(importId) &&
+          isValidStatementImport(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          canAccessStatements(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['extractionStatus', 'autoApprovedCount', 'reviewRequiredCount', 'duplicateCount', 'errorSummary', 'statementAllowedUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(importId) && isWorkspaceOwner(workspaceId);
+
+        match /rawRows/{rowId} {
+          allow get: if isSignedIn() && isValidId(rowId) &&
+            (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids);
+          allow list: if isSignedIn() &&
+            (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.statementAllowedUids);
+          allow create: if isSignedIn() && isValidId(rowId) &&
+            isValidRawRow(incoming()) &&
+            incoming().workspaceId == workspaceId &&
+            incoming().importBatchId == importId &&
+            canAccessStatements(workspaceId);
+          // Raw extracted statement rows are strictly immutable
+          allow update, delete: if false;
+        }
+
+        match /reviewRows/{rowId} {
+          allow get: if isSignedIn() && isValidId(rowId) &&
+            (existing().ownerUid == request.auth.uid || request.auth.uid in existing().statementAllowedUids);
+          allow list: if isSignedIn() &&
+            (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.statementAllowedUids);
+          allow create: if isSignedIn() && isValidId(rowId) &&
+            isValidReviewRow(incoming()) &&
+            incoming().workspaceId == workspaceId &&
+            incoming().importBatchId == importId &&
+            canAccessStatements(workspaceId);
+          allow update: if isSignedIn() && isValidId(rowId) &&
+            isValidReviewRow(incoming()) &&
+            incoming().workspaceId == existing().workspaceId &&
+            incoming().ownerUid == existing().ownerUid &&
+            incoming().importBatchId == existing().importBatchId &&
+            incoming().rawRowId == existing().rawRowId &&
+            incoming().createdAt == existing().createdAt &&
+            canAccessStatements(workspaceId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['suggestedMerchant', 'suggestedType', 'suggestedCategory', 'suggestedSubcategory', 'suggestedPaymentMethod', 'assignedAccountId', 'destinationAccountId', 'reviewStatus', 'postedTransactionId', 'statementAllowedUids', 'updatedAt']);
+          allow delete: if false;
+        }
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(notificationId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(notificationId) &&
+          isValidNotification(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          isActiveMember(workspaceId);
+        allow update: if isSignedIn() && isValidId(notificationId) &&
+          isValidNotification(incoming()) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          isActiveMember(workspaceId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read', 'memberUids', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(notificationId) && isWorkspaceOwner(workspaceId);
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isSignedIn() && isValidId(logId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(logId) &&
+          isValidAuditLog(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          incoming().actorUid == request.auth.uid &&
+          isActiveMember(workspaceId);
+        allow update, delete: if false;
+      }
+
+      match /reconciliationRuns/{runId} {
+        allow get: if isSignedIn() && isValidId(runId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(runId) &&
+          isValidReconciliationRun(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          canEditWorkspaceRecords(workspaceId);
+        allow update, delete: if false;
+      }
+
+      match /emailQueue/{queueId} {
+        allow get: if isSignedIn() && isValidId(queueId) &&
+          (existing().ownerUid == request.auth.uid || request.auth.uid in existing().memberUids);
+        allow list: if isSignedIn() &&
+          (resource.data.ownerUid == request.auth.uid || request.auth.uid in resource.data.memberUids);
+        allow create: if isSignedIn() && isValidId(queueId) &&
+          isValidEmailQueueItem(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          isActiveMember(workspaceId);
+        // Only future trusted Admin SDK / Cloud Functions may update/dispatch queued emails
+        allow update, delete: if false;
+      }
+    }
+  }
+}

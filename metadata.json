@@ -1,0 +1,6 @@
+{
+  "name": "Shivam Ledger",
+  "description": "Personal and family double-entry finance manager for INR accounts, cash, UPI, loans, budgets, recurring bills, and bank statement automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
