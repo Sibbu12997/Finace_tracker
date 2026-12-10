@@ -35,8 +35,72 @@ jobs:
             fi
           fi
 
+      - name: Prepare Firebase Google Services config
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n' | base64 -d > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
+          elif [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          elif [ -f app/google-services.json ]; then
+            echo "Using repository app/google-services.json."
+          fi
+
+      - name: Validate Firebase configuration before build
+        run: |
+          if [ ! -s app/google-services.json ]; then
+            echo "::error::Missing app/google-services.json. Commit app/google-services.json for com.aistudio.shivamledger.kxmzpq OR configure the GOOGLE_SERVICES_JSON_BASE64 (or GOOGLE_SERVICES_JSON) GitHub Actions repository secret from Firebase Console (never add service-account credentials)."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          import sys
+
+          expected_pkg = "com.aistudio.shivamledger.kxmzpq"
+          try:
+              with open("app/google-services.json", "r", encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception as exc:
+              print(f"::error::app/google-services.json is not valid JSON: {exc}")
+              sys.exit(1)
+
+          clients = data.get("client") or []
+          matching = [
+              c for c in clients
+              if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == expected_pkg
+          ]
+          if not matching:
+              print(f"::error::app/google-services.json does not contain an Android client for package '{expected_pkg}'.")
+              sys.exit(1)
+
+          oauth_clients = matching[0].get("oauth_client") or []
+          web_clients = [c for c in oauth_clients if c.get("client_type") == 3 and c.get("client_id")]
+          if not web_clients:
+              print("::error::app/google-services.json is missing a Web OAuth client (client_type == 3). Enable Google Sign-In in Firebase Console -> Authentication -> Sign-in method and re-download google-services.json.")
+              sys.exit(1)
+
+          print("Validated app/google-services.json for Android applicationId and Web OAuth client presence.")
+          PY
+
       - name: Grant execute permission for Gradle wrapper
         run: chmod +x ./gradlew
+
+      - name: Process & verify Google Services resources (Debug & Release)
+        run: |
+          ./gradlew :app:processDebugGoogleServices :app:processReleaseGoogleServices --no-daemon
+          grep -q 'name="default_web_client_id"' app/build/generated/res/processDebugGoogleServices/values/values.xml || {
+            echo "::error::default_web_client_id was not generated for debug build."
+            exit 1
+          }
+          grep -q 'name="default_web_client_id"' app/build/generated/res/processReleaseGoogleServices/values/values.xml || {
+            echo "::error::default_web_client_id was not generated for release build."
+            exit 1
+          }
+          echo "Verified default_web_client_id generation for both debug and release builds."
 
       - name: Run unit & Robolectric tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon

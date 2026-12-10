@@ -8,7 +8,10 @@ This document explains how to build **Shivam Ledger** from the exported source Z
 
 - AI Studio exports the complete **Android Kotlin + Jetpack Compose source project** as a **ZIP archive** (or GitHub push), rather than providing a direct standalone APK/AAB download inside chat.
 - To build a debug APK automatically on GitHub or locally for your phone:
-  - **GitHub Actions (Automated)**: Pushing to GitHub triggers `.github/workflows/build-debug-apk.yml`, which decodes `debug.keystore.base64` (preserving the registered SHA-1 for Google Sign-In), runs unit tests, builds `app-debug.apk`, and attaches it under **Actions -> Artifacts (`shivam-ledger-debug-apk`)**.
+  - **GitHub Actions (Automated)**: Pushing to GitHub triggers `.github/workflows/build-debug-apk.yml`, which:
+    1. Decodes `debug.keystore.base64` (preserving registered SHA-1 `9B:3A:DC:59:BB:5E:D2:F7:EB:A3:1C:AD:FD:63:C8:B4:12:55:EE:38` for Google Sign-In).
+    2. Restores `app/google-services.json` from repository secret `GOOGLE_SERVICES_JSON_BASE64` (or `GOOGLE_SERVICES_JSON`) if `app/google-services.json` is not committed in Git, and validates that `package_name` (`com.aistudio.shivamledger.kxmzpq`) and a Web OAuth client (`client_type == 3`, required for `default_web_client_id`) are present before compiling. Never add Firebase Admin/service-account credentials to GitHub secrets or the repo.
+    3. Verifies Google Services resource generation for **both** Debug and Release builds, runs unit tests, builds `app-debug.apk`, and attaches `shivam-ledger-debug-apk`.
   - **Local Gradle Build**:
     1. Unzip the exported project and open it in **Android Studio** (or use terminal with JDK 17+ and Android SDK configured).
     2. Connect your Android phone with **USB Debugging** enabled.
@@ -17,7 +20,8 @@ This document explains how to build **Shivam Ledger** from the exported source Z
        ./gradlew assembleDebug
        adb install -r app/build/outputs/apk/debug/app-debug.apk
        ```
-    4. Verify your Android debug/release **SHA-1 and SHA-256** fingerprints match your Firebase Android app (`com.aistudio.shivamledger.kxmzpq`) if you build with a different machine's `debug.keystore` or a release keystore.
+    4. Verify your Android debug and release keystore **SHA-1 and SHA-256** fingerprints are both registered on Android app `com.aistudio.shivamledger.kxmzpq` in **Firebase Console -> Project Settings -> Your apps**, then download `google-services.json` into `app/google-services.json` (which supplies Google Services config to both `debug` and `release` builds).
+    5. Verify **Google** is enabled under **Firebase Console -> Authentication -> Sign-in method** so `google-services.json` includes a Web OAuth client (`client_type: 3`) used to generate `default_web_client_id`.
 
 ---
 
