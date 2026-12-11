@@ -23,11 +23,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Prepare debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore ]; then
+          if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > debug.keystore
+            echo "Restored debug.keystore from DEBUG_KEYSTORE_BASE64 secret."
+          elif [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+              tr -d ' \t\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+              echo "Restored debug.keystore from repository debug.keystore.base64."
             else
+              echo "::warning::debug.keystore.base64 was not found; generating a fresh debug.keystore. Add its SHA-1 to Firebase Console for Google Sign-In to succeed."
               keytool -genkeypair -v -keystore debug.keystore \
                 -storepass android -alias androiddebugkey -keypass android \
                 -keyalg RSA -keysize 2048 -validity 10000 \
@@ -56,8 +63,13 @@ jobs:
             echo "::error::Missing app/google-services.json. Commit app/google-services.json for com.aistudio.shivamledger.kxmzpq OR configure the GOOGLE_SERVICES_JSON_BASE64 (or GOOGLE_SERVICES_JSON) GitHub Actions repository secret from Firebase Console (never add service-account credentials)."
             exit 1
           fi
+          DEBUG_SHA1=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | awk -F': ' '/SHA1:/ {gsub(/:/,"",$2); print tolower($2)}')
+          DEBUG_SHA256=$(keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | awk -F': ' '/SHA256:/ {print $2}')
+          echo "Debug APK SHA-256: $DEBUG_SHA256"
+          export DEBUG_SHA1
           python3 - <<'PY'
           import json
+          import os
           import sys
 
           expected_pkg = "com.aistudio.shivamledger.kxmzpq"
@@ -83,7 +95,17 @@ jobs:
               print("::error::app/google-services.json is missing a Web OAuth client (client_type == 3). Enable Google Sign-In in Firebase Console -> Authentication -> Sign-in method and re-download google-services.json.")
               sys.exit(1)
 
-          print("Validated app/google-services.json for Android applicationId and Web OAuth client presence.")
+          debug_sha1 = os.environ.get("DEBUG_SHA1", "").strip()
+          cert_hashes = [
+              (c.get("android_info") or {}).get("certificate_hash", "").lower()
+              for c in oauth_clients
+              if c.get("client_type") == 1
+          ]
+          if debug_sha1 and debug_sha1 not in cert_hashes:
+              colon_sha1 = ":".join(debug_sha1[i:i+2].upper() for i in range(0, len(debug_sha1), 2))
+              print(f"::warning::Signing keystore SHA-1 ({colon_sha1}) is not in app/google-services.json certificate_hash {cert_hashes}. Google Sign-In will fail after account selection until you add this SHA-1 in Firebase Console or configure DEBUG_KEYSTORE_BASE64.")
+          else:
+              print("Validated app/google-services.json for Android applicationId, Web OAuth client, and signing SHA-1.")
           PY
 
       - name: Grant execute permission for Gradle wrapper
